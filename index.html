@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Testeurs</title>
+<style>
+:root { color-scheme: dark; }
+body { font: 18px system-ui, -apple-system, sans-serif; background: #08050D; color: #F6F1FB; max-width: 760px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 22px; margin: 8px 0 16px; }
+.g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px; }
+.c { background: #181022; border: 1px solid #3A2A4D; border-radius: 16px; padding: 16px; min-width: 0; }
+.n { font-size: 34px; font-weight: 800; }
+.l { color: #A99CBB; font-size: 14px; margin-top: 4px; }
+.vert { color: #3DDC97; } .rouge { color: #FF4D6D; } .or { color: #FFB547; }
+.bar { height: 16px; background: #261B33; border-radius: 8px; overflow: hidden; margin: 10px 0 4px; }
+.bar div { height: 100%; background: #8B3DFF; }
+.big { margin-bottom: 12px; }
+button { font: 700 18px system-ui, sans-serif; background: #8B3DFF; color: #fff; border: 0; border-radius: 14px; min-height: 48px; padding: 0 24px; margin: 0 0 16px; width: 100%; }
+.hist { display: flex; align-items: flex-end; gap: 4px; height: 80px; margin-top: 10px; }
+.hist span { flex: 1; background: #8B3DFF; border-radius: 4px 4px 0 0; min-height: 3px; }
+.hist span.ko { background: #FF4D6D; }
+p.note { color: #A99CBB; font-size: 14px; line-height: 1.4; margin: 8px 0; }
+</style>
+</head>
+<body>
+<h1 id="titre">Chargement…</h1>
+<button id="act">Actualiser</button>
+<div id="vue"></div>
+<script>
+(function () {
+  var K = null;
+  try { if (location.hash.length > 20) localStorage.setItem('tt-k', location.hash.slice(1)); K = localStorage.getItem('tt-k'); } catch (e) { K = location.hash.slice(1) || null; }
+  var vue = document.getElementById('vue'), titre = document.getElementById('titre');
+  function b64(s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); var u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function age(t) { var m = (Date.now() / 1000 - t) / 60; return m < 2 ? 'à l’instant' : m < 90 ? 'il y a ' + Math.round(m) + ' min' : m < 2880 ? 'il y a ' + Math.round(m / 60) + ' h' : 'il y a ' + Math.round(m / 1440) + ' j'; }
+  async function charger() {
+    if (!K) { titre.textContent = 'Lien incomplet'; vue.innerHTML = '<p class="note">Ouvre le lien complet que Claude t’a donné.</p>'; return; }
+    titre.textContent = 'Chargement…';
+    try {
+      var j = await (await fetch('data.json?t=' + Date.now(), { cache: 'no-store' })).json();
+      var cle = await crypto.subtle.importKey('raw', b64(K), 'AES-GCM', false, ['decrypt']);
+      var D = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(j.iv) }, cle, b64(j.ct))));
+      afficher(D);
+    } catch (e) { titre.textContent = 'Lecture impossible'; vue.innerHTML = '<p class="note">Le lien ne correspond pas, ou la connexion a échoué. Réessaie.</p>'; }
+  }
+  function afficher(D) {
+    var vieux = (Date.now() / 1000 - D.t) > 8 * 3600;
+    titre.textContent = 'Test fermé Alpha · Lingonexo';
+    var ok = D.optin >= D.requis, h = '';
+    h += '<div class="c big"><div class="l">Dernière lecture de Google Play</div><div class="n ' + (vieux ? 'rouge' : 'vert') + '" style="font-size:22px">' + age(D.t) + '</div>' + (vieux ? '<p class="note rouge">Le relevé automatique est en retard. Il faut que l’ordinateur et Claude soient allumés.</p>' : '') + '</div>';
+    h += '<div class="g">';
+    h += '<div class="c"><div class="n ' + (ok ? 'vert' : 'rouge') + '">' + D.optin + ' / ' + D.requis + '</div><div class="l">testeurs inscrits (ils ont accepté le test)</div></div>';
+    h += '<div class="c"><div class="n">' + D.liste + '</div><div class="l">adresses invitées</div></div>';
+    h += '<div class="c"><div class="n ' + (D.jours >= D.duree ? 'vert' : 'or') + '">' + D.jours + ' / ' + D.duree + '</div><div class="l">jours validés (au moins ' + D.requis + ' inscrits)</div></div>';
+    h += '<div class="c"><div class="n">' + D.restants + '</div><div class="l">jours restants' + (D.fin ? ' · fin le ' + D.fin : '') + '</div></div>';
+    h += '</div>';
+    h += '<div class="c big"><div class="l">Avancement des 14 jours</div><div class="bar"><div style="width:' + Math.min(100, Math.round(D.jours * 100 / D.duree)) + '%"></div></div>';
+    h += ok ? '<p class="note vert">Les 12 testeurs sont là. Le compteur de jours tourne.</p>' : '<p class="note rouge">Il manque ' + (D.requis - D.optin) + ' testeur(s) inscrit(s). Le compteur de 14 jours ne tourne pas tant qu’il y en a moins de ' + D.requis + '.</p>';
+    h += '</div>';
+    if (D.depart) h += '<div class="c big"><div class="n rouge" style="font-size:22px">−' + D.depart + ' testeur depuis la lecture d’avant</div><div class="l">Quelqu’un a quitté le test ou supprimé l’appli.</div></div>';
+    h += '<div class="c big"><div class="l">Testeurs inscrits, lecture après lecture</div><div class="hist">';
+    var mx = Math.max(D.requis, Math.max.apply(null, D.courbe.concat([1])));
+    D.courbe.forEach(function (v) { h += '<span class="' + (v < D.requis ? 'ko' : '') + '" style="height:' + Math.round(v * 100 / mx) + '%" title="' + v + '"></span>'; });
+    h += '</div></div>';
+    h += '<div class="c big"><div class="l">Version en ligne pour les testeurs</div><div class="n" style="font-size:22px">' + D.version + '</div><div class="l">publiée le ' + D.publiee + '</div></div>';
+    h += '<div class="c big"><div class="l">Installations et désinstallations</div><p class="note">' + D.stats + '</p></div>';
+    h += '<p class="note">Google ne donne jamais le nom ni l’e-mail d’une personne qui a supprimé l’appli. Il donne seulement des nombres.</p>';
+    vue.innerHTML = h;
+  }
+  document.getElementById('act').onclick = charger;
+  charger(); setInterval(charger, 300000);
+})();
+</script>
+</body>
+</html>
